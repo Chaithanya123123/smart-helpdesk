@@ -1,0 +1,46 @@
+# Full stack: PostgreSQL + API + UI.  Run:  docker compose up --build
+# Then open http://localhost:8080 (UI) or http://localhost:5080/swagger (API).
+name: smart-helpdesk
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: helpdesk
+      POSTGRES_USER: helpdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-helpdesk-dev-password}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U helpdesk -d helpdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    image: ${API_IMAGE:-smart-helpdesk-api:local}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__Provider: Postgres
+      Database__Seed: "true"
+      ConnectionStrings__Default: Host=db;Database=helpdesk;Username=helpdesk;Password=${POSTGRES_PASSWORD:-helpdesk-dev-password}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-local-docker-signing-key-change-me-0123456789}
+      Ai__ApiKey: ${ANTHROPIC_API_KEY:-}
+      Swagger__Enabled: "true"
+    ports:
+      - "5080:8080"
+
+  ui:
+    build: ./frontend
+    image: ${UI_IMAGE:-smart-helpdesk-ui:local}
+    depends_on:
+      - api
+    ports:
+      - "8080:8080"
+
+volumes:
+  db-data:
