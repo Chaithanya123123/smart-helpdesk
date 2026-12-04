@@ -1,0 +1,139 @@
+<header class="head">
+  <h1>{{ auth.isStaff() ? 'Ticket queue' : 'My tickets' }}</h1>
+  <a mat-flat-button routerLink="/tickets/new"><mat-icon>add</mat-icon> New ticket</a>
+</header>
+
+<section class="filters" aria-label="Filters">
+  <mat-form-field appearance="outline" class="search">
+    <mat-label>Search title, description or #id</mat-label>
+    <mat-icon matPrefix>search</mat-icon>
+    <input matInput [formControl]="searchControl" />
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>Status</mat-label>
+    <mat-select
+      [value]="query().status"
+      (selectionChange)="update({ status: $event.value, page: 1 })"
+    >
+      <mat-option value="">Any</mat-option>
+      @for (s of statuses; track s) {
+        <mat-option [value]="s">{{ s | label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>Priority</mat-label>
+    <mat-select
+      [value]="query().priority"
+      (selectionChange)="update({ priority: $event.value, page: 1 })"
+    >
+      <mat-option value="">Any</mat-option>
+      @for (p of priorities; track p) {
+        <mat-option [value]="p">{{ p }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>Category</mat-label>
+    <mat-select
+      [value]="query().category"
+      (selectionChange)="update({ category: $event.value, page: 1 })"
+    >
+      <mat-option value="">Any</mat-option>
+      @for (c of categories; track c) {
+        <mat-option [value]="c">{{ c }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  @if (auth.isStaff()) {
+    <mat-button-toggle-group
+      [value]="query().mine ? 'mine' : 'all'"
+      (change)="update({ mine: $event.value === 'mine', page: 1 })"
+      aria-label="Show tickets"
+    >
+      <mat-button-toggle value="all">All</mat-button-toggle>
+      <mat-button-toggle value="mine">Assigned to me</mat-button-toggle>
+    </mat-button-toggle-group>
+  }
+
+  <button mat-button type="button" (click)="clearFilters()">Clear</button>
+</section>
+
+<div class="table-wrap">
+  @if (tickets.isLoading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  @if (tickets.error()) {
+    <p class="state error" role="alert">
+      Could not load tickets. <button mat-button (click)="tickets.reload()">Retry</button>
+    </p>
+  } @else {
+    <table
+      mat-table
+      [dataSource]="tickets.value()?.items ?? []"
+      matSort
+      [matSortActive]="query().sortBy ?? 'updatedAt'"
+      [matSortDirection]="query().descending ? 'desc' : 'asc'"
+      (matSortChange)="onSort($event)"
+    >
+      <ng-container matColumnDef="id">
+        <th mat-header-cell *matHeaderCellDef>#</th>
+        <td mat-cell *matCellDef="let t">{{ t.id }}</td>
+      </ng-container>
+      <ng-container matColumnDef="title">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Title</th>
+        <td mat-cell *matCellDef="let t">
+          <a [routerLink]="['/tickets', t.id]" class="title">{{ t.title }}</a>
+          <div class="meta">by {{ t.createdBy.displayName }} · {{ t.commentCount }} comments</div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
+        <td mat-cell *matCellDef="let t"><app-badge [value]="t.status" /></td>
+      </ng-container>
+      <ng-container matColumnDef="priority">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Priority</th>
+        <td mat-cell *matCellDef="let t"><app-badge [value]="t.priority" /></td>
+      </ng-container>
+      <ng-container matColumnDef="category">
+        <th mat-header-cell *matHeaderCellDef>Category</th>
+        <td mat-cell *matCellDef="let t">{{ t.category }}</td>
+      </ng-container>
+      <ng-container matColumnDef="assignedTo">
+        <th mat-header-cell *matHeaderCellDef>Assignee</th>
+        <td mat-cell *matCellDef="let t">{{ t.assignedTo?.displayName ?? '—' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="updatedAt">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Updated</th>
+        <td mat-cell *matCellDef="let t">{{ t.updatedAt | date: 'MMM d, HH:mm' }}</td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr
+        mat-row
+        *matRowDef="let row; columns: columns"
+        [routerLink]="['/tickets', row.id]"
+        class="row"
+      ></tr>
+      <tr class="mat-row" *matNoDataRow>
+        <td class="state" [attr.colspan]="columns.length">
+          {{ tickets.isLoading() ? 'Loading…' : 'No tickets match these filters.' }}
+        </td>
+      </tr>
+    </table>
+
+    <mat-paginator
+      [length]="tickets.value()?.totalCount ?? 0"
+      [pageIndex]="query().page - 1"
+      [pageSize]="query().pageSize"
+      [pageSizeOptions]="[5, 10, 25, 50]"
+      (page)="onPage($event)"
+      aria-label="Select page"
+    />
+  }
+</div>

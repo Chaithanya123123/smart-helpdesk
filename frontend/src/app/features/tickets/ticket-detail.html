@@ -1,0 +1,175 @@
+@if (ticket.isLoading() || busy()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+@if (ticket.error()) {
+  <mat-card appearance="outlined" class="missing">
+    <mat-card-content>
+      <h2>Ticket not found</h2>
+      <p>It may have been deleted, or you may not have access to it.</p>
+      <a mat-flat-button routerLink="/tickets">Back to tickets</a>
+    </mat-card-content>
+  </mat-card>
+}
+
+@if (ticket.value(); as t) {
+  <a mat-button routerLink="/tickets" class="back"><mat-icon>arrow_back</mat-icon> All tickets</a>
+
+  <div class="layout">
+    <section class="main">
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-title>#{{ t.id }} · {{ t.title }}</mat-card-title>
+          <mat-card-subtitle>
+            Opened by {{ t.createdBy.displayName }} on {{ t.createdAt | date: 'medium' }}
+          </mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content>
+          <p class="description">{{ t.description }}</p>
+          @if (t.aiSummary && auth.isStaff()) {
+            <p class="ai-summary">
+              <mat-icon inline>auto_awesome</mat-icon> AI summary: {{ t.aiSummary }}
+            </p>
+          }
+        </mat-card-content>
+        <mat-card-actions>
+          @if (canEdit()) {
+            <a mat-button [routerLink]="['/tickets', t.id, 'edit']"
+              ><mat-icon>edit</mat-icon> Edit</a
+            >
+          }
+          @if (auth.isAdmin()) {
+            <button mat-button class="danger" (click)="remove()">
+              <mat-icon>delete</mat-icon> Delete
+            </button>
+          }
+        </mat-card-actions>
+      </mat-card>
+
+      <h2>Conversation</h2>
+      @for (c of t.comments; track c.id) {
+        <article class="comment" [class.internal]="c.isInternal">
+          <header>
+            <strong>{{ c.author.displayName }}</strong>
+            @if (c.isInternal) {
+              <span class="tag">Internal note</span>
+            }
+            <time>{{ c.createdAt | date: 'MMM d, HH:mm' }}</time>
+          </header>
+          <p>{{ c.body }}</p>
+        </article>
+      } @empty {
+        <p class="muted">No comments yet.</p>
+      }
+
+      @if (t.status !== 'Closed') {
+        <form [formGroup]="commentForm" (ngSubmit)="addComment()" class="reply">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ auth.isStaff() ? 'Reply or internal note' : 'Add a reply' }}</mat-label>
+            <textarea matInput formControlName="body" rows="4"></textarea>
+            @if (draft(); as d) {
+              <mat-hint
+                >Draft by {{ d.source === 'claude' ? 'Claude AI' : 'built-in rules' }}. Review
+                before sending.</mat-hint
+              >
+            }
+          </mat-form-field>
+          <div class="reply-actions">
+            @if (auth.isStaff()) {
+              <mat-checkbox formControlName="isInternal"
+                >Internal note (hidden from customer)</mat-checkbox
+              >
+              <button
+                mat-stroked-button
+                type="button"
+                (click)="suggestReply()"
+                [disabled]="drafting()"
+              >
+                <mat-icon>auto_awesome</mat-icon>
+                {{ drafting() ? 'Drafting…' : 'Draft reply with AI' }}
+              </button>
+            }
+            <span class="spacer"></span>
+            <button mat-flat-button type="submit" [disabled]="commentForm.invalid || busy()">
+              Send
+            </button>
+          </div>
+        </form>
+      } @else {
+        <p class="muted">This ticket is closed.</p>
+      }
+    </section>
+
+    <aside class="side">
+      <mat-card appearance="outlined">
+        <mat-card-content class="facts">
+          <div><span>Status</span><app-badge [value]="t.status" /></div>
+          <div><span>Priority</span><app-badge [value]="t.priority" /></div>
+          <div><span>Category</span>{{ t.category }}</div>
+          <div><span>Assignee</span>{{ t.assignedTo?.displayName ?? 'Unassigned' }}</div>
+          <div><span>Updated</span>{{ t.updatedAt | date: 'MMM d, HH:mm' }}</div>
+          @if (t.aiTriaged) {
+            <div><span>Triage</span>AI-assisted</div>
+          }
+        </mat-card-content>
+
+        @if (t.allowedNextStatuses.length) {
+          <mat-card-actions class="side-actions">
+            <button mat-stroked-button [matMenuTriggerFor]="statusMenu" [disabled]="busy()">
+              Change status
+            </button>
+            <mat-menu #statusMenu="matMenu">
+              @for (s of t.allowedNextStatuses; track s) {
+                <button mat-menu-item (click)="changeStatus(s)">{{ s | label }}</button>
+              }
+            </mat-menu>
+          </mat-card-actions>
+        }
+
+        @if (auth.isStaff() && t.status !== 'Closed') {
+          <mat-card-content>
+            <mat-form-field appearance="outline" class="assign">
+              <mat-label>Assign to</mat-label>
+              <mat-select
+                [value]="t.assignedTo?.id ?? null"
+                (selectionChange)="assign($event.value)"
+              >
+                <mat-option [value]="null">Unassigned</mat-option>
+                @for (u of staff.value() ?? []; track u.id) {
+                  <mat-option [value]="u.id">{{ u.displayName }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            @if (t.assignedTo?.id !== auth.user()?.id) {
+              <button mat-button (click)="assignToMe()">Assign to me</button>
+            }
+          </mat-card-content>
+        }
+      </mat-card>
+
+      @if (auth.isStaff()) {
+        <mat-card appearance="outlined">
+          <mat-card-header>
+            <mat-card-title class="small-title">Similar solved tickets</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            @if (similar(); as items) {
+              @for (s of items; track s.id) {
+                <a class="similar" [routerLink]="['/tickets', s.id]">
+                  #{{ s.id }} {{ s.title }}
+                  <small>({{ s.score * 100 | number: '1.0-0' }}% match)</small>
+                </a>
+              } @empty {
+                <p class="muted">No similar solved tickets found.</p>
+              }
+            } @else {
+              <button mat-stroked-button (click)="loadSimilar()">
+                <mat-icon>search</mat-icon> Find similar
+              </button>
+            }
+          </mat-card-content>
+        </mat-card>
+      }
+    </aside>
+  </div>
+}
