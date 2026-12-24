@@ -93,6 +93,7 @@ jobs:
       - name: Fail if the model has changes without a migration
         working-directory: backend
         run: |
+          dotnet restore
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes -p src/Helpdesk.Infrastructure
 
@@ -175,8 +176,11 @@ jobs:
         run: docker compose up --build --detach --wait --wait-timeout 180
       - name: Check UI, API proxy and login
         run: |
+          # The API has no container healthcheck (the slim image has no curl),
+          # so retry until it has applied migrations and is ready.
+          curl -fs --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8080/health/ready
+          echo
           curl -fs http://localhost:8080/ | grep -q "<app-root>"
-          curl -fs http://localhost:8080/health/ready
           curl -fs -X POST http://localhost:8080/api/auth/login \
             -H 'content-type: application/json' \
             -d '{"email":"agent@helpdesk.local","password":"Passw0rd!"}' | grep -q token
