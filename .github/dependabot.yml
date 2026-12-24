@@ -6,12 +6,24 @@ updates:
     groups:
       microsoft:
         patterns: ["Microsoft.*", "Npgsql*"]
+    ignore:
+      # Stay on .NET 10 (LTS): major bumps of these packages target a newer .NET.
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet-ef"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
     groups:
       angular:
         patterns: ["@angular/*", "@angular-devkit/*", "angular-eslint"]
+    ignore:
+      # Angular decides which TypeScript major it supports; upgrade both together with `ng update`.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

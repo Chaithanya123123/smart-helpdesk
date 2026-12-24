@@ -5,7 +5,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # Copy only project files first so `dotnet restore` is cached until dependencies change.
-COPY Directory.Build.props Directory.Packages.props Helpdesk.slnx ./
+COPY global.json Directory.Build.props Directory.Packages.props Helpdesk.slnx ./
 COPY src/Helpdesk.Domain/Helpdesk.Domain.csproj src/Helpdesk.Domain/
 COPY src/Helpdesk.Application/Helpdesk.Application.csproj src/Helpdesk.Application/
 COPY src/Helpdesk.Infrastructure/Helpdesk.Infrastructure.csproj src/Helpdesk.Infrastructure/
